@@ -37,3 +37,7 @@ ansible-playbook -i inventory.ini setup_laptop.yml -K --ask-vault-pass
 - Configures `ufw` (allows local SSH).
 - Hardens SSH configuration (disables root login and password authentication).
 - Clones and sets up dotfiles.
+
+## License
+
+This project is licensed under the terms of the **GPL-3.0 License**. See the [LICENSE](LICENSE) file for details.
