@@ -1,0 +1,110 @@
+---
+- name: Configuración base y dotfiles para el portátil Omarchy
+  hosts: portatiles
+  become: yes
+  vars:
+    usuario_local: "{{ remote_username }}"
+    repo_dotfiles: "{{ dotfiles_repo }}"
+    ruta_destino: "/home/{{ usuario_local }}/dotfiles"
+
+
+  tasks:
+    - name: Asegurar que las utilidades básicas están instaladas
+      community.general.pacman:
+        name:
+          - git
+          - vim
+          - htop
+          - curl
+          - stow
+          - ufw
+          - base-devel # Necesario para construir paquetes del AUR
+        state: present
+        update_cache: yes
+
+    - name: Verificar si yay está instalado
+      ansible.builtin.command: which yay
+      register: yay_check
+      ignore_errors: yes
+      changed_when: false
+      become: no
+
+    - name: Instalar yay (AUR helper) si no está presente
+      when: yay_check.rc != 0
+      block:
+        - name: Clonar el repositorio de yay
+          become: no
+          ansible.builtin.git:
+            repo: https://aur.archlinux.org/yay-bin.git
+            dest: /tmp/yay-bin
+            version: master
+
+        - name: Construir e instalar yay
+          become: no
+          ansible.builtin.command:
+            cmd: makepkg -si --noconfirm
+            chdir: /tmp/yay-bin
+
+    - name: Permitir a {{ usuario_local }} ejecutar pacman sin contraseña (necesario para AUR)
+      ansible.builtin.lineinfile:
+        path: /etc/sudoers.d/10-{{ usuario_local }}-aur
+        line: '{{ usuario_local }} ALL=(ALL) NOPASSWD: /usr/bin/pacman'
+        create: yes
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
+
+    - name: Instalar Enpass desde el AUR usando yay
+      become: no
+      ansible.builtin.command:
+        cmd: yay -S --noconfirm --answerdiff None --answerclean None --mflags "--noconfirm" enpass-bin
+      register: enpass_install
+      changed_when: "'Installing' in enpass_install.stdout"
+
+    - name: Configurar UFW para permitir SSH solo desde la red local
+      community.general.ufw:
+        rule: allow
+        from_ip: 192.168.0.0/24
+        port: 22
+        proto: tcp
+
+    - name: Habilitar UFW
+      community.general.ufw:
+        state: enabled
+
+    - name: Deshabilitar login de root por SSH
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PermitRootLogin'
+        line: 'PermitRootLogin no'
+        state: present
+      notify: Reiniciar SSH
+
+    - name: Deshabilitar autenticación por contraseña
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PasswordAuthentication'
+        line: 'PasswordAuthentication no'
+        state: present
+      notify: Reiniciar SSH
+
+    - name: Clonar el repositorio de dotfiles
+      become: no
+      ansible.builtin.git:
+        repo: "{{ repo_dotfiles }}"
+        dest: "{{ ruta_destino }}"
+        version: main
+        update: yes
+
+    - name: Verificar que la carpeta de dotfiles pertenece al usuario correcto
+      become: yes
+      ansible.builtin.file:
+        path: "{{ ruta_destino }}"
+        owner: "{{ usuario_local }}"
+        group: "{{ usuario_local }}"
+        state: directory
+
+  handlers:
+    - name: Reiniciar SSH
+      ansible.builtin.service:
+        name: sshd
+        state: restarted

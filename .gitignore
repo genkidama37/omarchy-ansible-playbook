@@ -1,0 +1,13 @@
+# Ansible sensitive files
+inventory.ini
+group_vars/all.yml
+
+# macOS files
+.DS_Store
+
+# Ansible temporary files
+*.retry
+*.log
+
+# Other
+.env

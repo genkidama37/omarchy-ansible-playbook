@@ -1,0 +1,9 @@
+# Ansible variables for all hosts
+ansible_host: "192.168.x.x"
+ansible_user: "your_username"
+ansible_ssh_private_key_file: "~/.ssh/your_key"
+ansible_python_interpreter: "/usr/bin/python3"
+
+# Custom variables
+remote_username: "your_username"
+dotfiles_repo: "https://github.com/your_username/dotfiles.git"
